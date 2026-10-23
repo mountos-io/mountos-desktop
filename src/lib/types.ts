@@ -40,8 +40,11 @@ export interface MountProfile {
   // detected. Once set, the backend locks accessKeyId/discoveryUrl/volume
   // against further edits (fork/backend stay editable), see
   // require_stable_identity in src-tauri/src/lib.rs.
-  volumeKind?: 'general' | 'iceberg'
+  volumeKind?: VolumeKind
 }
+
+// Lake kinds (iceberg, lance) mount as read-only projections.
+export type VolumeKind = 'general' | 'iceberg' | 'lance'
 
 // TransferSourceProfile is a saved `upload`/`import` external-object-store
 // source (provider/bucket/prefix/credentials), deliberately not a
@@ -315,7 +318,7 @@ export interface MountInstance {
   pid?: number
   /** ISO timestamp from this instance's own .mountOS/.config, read fresh on every poll. */
   mountTime?: string
-  /** "general"/"iceberg" from this instance's own .mountOS/.config, unlike MountProfile.volumeKind, works for external mounts too. */
+  /** "general"/"iceberg"/"lance" from this instance's own .mountOS/.config, unlike MountProfile.volumeKind, works for external mounts too. */
   volumeKind?: string
   /** From this instance's own .mountOS/.config; not in `mountos list --json` at all. */
   temporaryFork?: boolean

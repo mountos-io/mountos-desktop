@@ -56,7 +56,7 @@ import type {
   SinkTrackHalt,
   UploadStartParams,
 } from './cli'
-import { viewModeBadge } from './health'
+import { isLakeVolumeKind, isVolumeKind, viewModeBadge, volumeKindLabel } from './health'
 import { FEATURE_REGISTRY, resolveFeatures } from './features'
 import {
   browseCliBinary,
@@ -157,6 +157,7 @@ import type {
   TransferSourceProfile,
   UploadInstanceRef,
   UploadJob,
+  VolumeKind,
 } from './types'
 
 export type View = 'instances' | 'profiles' | 'uploads' | 'downloads' | 'sink' | 'settings'
@@ -296,7 +297,7 @@ const state = $state({
   // out accessKeyId/discoveryUrl/volume) the instant a value is picked in
   // the dropdown, not once it's actually saved and the backend's
   // require_stable_identity actually locks it.
-  selectedProfileSnapshotVolumeKind: undefined as 'general' | 'iceberg' | undefined,
+  selectedProfileSnapshotVolumeKind: undefined as VolumeKind | undefined,
   query: '',
   profileQuery: '',
   busy: false,
@@ -1592,11 +1593,11 @@ async function autofixVolumeKinds(instances: MountInstance[]) {
     if (!profile || profile.volumeKind) continue
     try {
       const config = JSON.parse(await getInstanceConfig(instance.mountPath))
-      if (config.volumeType !== 'general' && config.volumeType !== 'iceberg') continue
+      if (!isVolumeKind(config.volumeType)) continue
       const saved = await saveProfile({ ...profile, volumeKind: config.volumeType, updatedAt: new Date().toISOString() })
       state.profiles = state.profiles.map((candidate) => (candidate.id === saved.id ? saved : candidate))
       if (state.selectedProfileId === saved.id) state.selectedProfileSnapshotVolumeKind = saved.volumeKind
-      notify(`Volume kind detected: ${config.volumeType === 'iceberg' ? 'Iceberg' : 'General'} for "${profile.name}"`)
+      notify(`Volume kind detected: ${volumeKindLabel(config.volumeType)} for "${profile.name}"`)
     } catch {
       // Best-effort: an unreadable config (mount not fully up yet, etc.) just
       // means detection is retried on the next refresh.
@@ -1670,7 +1671,7 @@ export async function saveAsProfile(instance: MountInstance) {
     if (typeof config.accessId === 'string' && config.accessId) {
       preset.accessKeyId = config.accessId
     }
-    if (config.volumeType === 'general' || config.volumeType === 'iceberg') {
+    if (isVolumeKind(config.volumeType)) {
       preset.volumeKind = config.volumeType
     }
   } catch {
@@ -1739,13 +1740,13 @@ export function hasRunningInstance(profileId: string): boolean {
 // mirrors the profile editor's own gate (these views are only offered for
 // general volumes there); instance.volumeKind is the live read that works
 // for both cases, unlike the profile's own cached value. There is no
-// server-side rejection of Iceberg for these either, so this client-side
-// check is the only place it's enforced at all.
+// server-side rejection of lake volumes (Iceberg, Lance) for these either,
+// so this client-side check is the only place it's enforced at all.
 export function canOpenViewsFor(instance: MountInstance): boolean {
   return (
     canOpen(instance) &&
     !viewModeBadge(instance.viewMode) &&
-    (instance.volumeKind ?? profileForInstance(instance)?.volumeKind) !== 'iceberg'
+    !isLakeVolumeKind(instance.volumeKind ?? profileForInstance(instance)?.volumeKind)
   )
 }
 

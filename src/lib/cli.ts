@@ -276,8 +276,8 @@ export function buildVersionArgv(
   return argv
 }
 
-// No --type flag is ever emitted (defaults to "general" server-side; iceberg
-// volumes have no profile representation in this GUI). No volume-identifying
+// No --type flag is ever emitted (defaults to "general" server-side; this GUI
+// offers no forks for lake volumes, Iceberg or Lance). No volume-identifying
 // flag is needed either, since the access key alone scopes the volume.
 export function buildForkListArgv(profile: MountProfile): string[] {
   const argv = ['fork', 'list']
@@ -1054,7 +1054,7 @@ export function classifyMountError(text: string): ErrorClass {
   if (stderr.includes('backend') || stderr.includes('driver') || stderr.includes('macfuse') || stderr.includes('fskit')) return 'backend-missing'
   if (stderr.includes('mount point') || stderr.includes('not empty') || stderr.includes('already exists') || stderr.includes('busy')) return 'mountpoint'
   if (stderr.includes('cache') || stderr.includes('no space') || stderr.includes('quota')) return 'capacity'
-  if (stderr.includes('deleted volume') || stderr.includes('lake') || stderr.includes('iceberg')) return 'volume-state'
+  if (stderr.includes('deleted volume') || stderr.includes('lake') || stderr.includes('iceberg') || /\blance\b/.test(stderr)) return 'volume-state'
   if (stderr.includes('did not become ready within') || stderr.includes('no readiness signal')) return 'indeterminate'
   return 'unknown'
 }

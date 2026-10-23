@@ -1,4 +1,4 @@
-import type { Backend, GatewayEndpointInfo, HealthState } from './types'
+import type { Backend, GatewayEndpointInfo, HealthState, VolumeKind } from './types'
 
 export function healthTone(health: HealthState | string): 'success' | 'destructive' | 'warning' | '' {
   if (health === 'healthy') return 'success'
@@ -77,9 +77,26 @@ export function backendBadgeStyle(backend?: string): string {
 // Fixed, not derived from the label: the same kind must always read as the
 // same color everywhere it appears (Running Instances row, profile form),
 // rather than picking one of the 7 tones arbitrarily per render.
-const VOLUME_KIND_PASTEL = { general: 'mount', iceberg: 'lake' } as const
+const VOLUME_KIND_PASTEL = { general: 'mount', iceberg: 'lake', lance: 'lake' } as const
 
-/** Inline style for a color-coded volume-kind Badge (General/Iceberg). */
+const VOLUME_KIND_LABEL = { general: 'General', iceberg: 'Iceberg', lance: 'Lance' } as const
+
+/** True when a raw .mountOS/.config volumeType is a known volume kind. */
+export function isVolumeKind(value: unknown): value is VolumeKind {
+  return typeof value === 'string' && Object.hasOwn(VOLUME_KIND_LABEL, value)
+}
+
+/** Display label for a volume kind; unknown or unset kinds read as General. */
+export function volumeKindLabel(kind?: string): string {
+  return Object.hasOwn(VOLUME_KIND_LABEL, kind ?? '') ? VOLUME_KIND_LABEL[kind as keyof typeof VOLUME_KIND_LABEL] : 'General'
+}
+
+/** True for a lake volume (Iceberg or Lance), which has no general-volume views. */
+export function isLakeVolumeKind(kind?: string): boolean {
+  return kind === 'iceberg' || kind === 'lance'
+}
+
+/** Inline style for a color-coded volume-kind Badge (General/Iceberg/Lance). */
 export function volumeKindBadgeStyle(kind?: string): string {
   const tone = VOLUME_KIND_PASTEL[kind as keyof typeof VOLUME_KIND_PASTEL]
   if (!tone) return ''

@@ -223,6 +223,8 @@ describe('cli helpers', () => {
     expect(classifyMountError('authentication failed - invalid access key or secret')).toBe('auth')
     expect(classifyMountError('mount point /x is not empty')).toBe('mountpoint')
     expect(classifyMountError('did not become ready within 30s')).toBe('indeterminate')
+    expect(classifyMountError('lance volume is read-only')).toBe('volume-state')
+    expect(classifyMountError('rebalance in progress')).toBe('unknown')
   })
 
   it('builds snapshot argv with a positional destination and a fused timestamp flag', () => {

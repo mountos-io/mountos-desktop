@@ -29,7 +29,7 @@
   import InstanceConfigPanel from '$lib/components/InstanceConfigPanel.svelte'
   import InfoTip from '$lib/components/shared/InfoTip.svelte'
   import { focusOnMount } from '$lib/actions'
-  import { backendBadgeStyle, formatMountedSince, formatUptime, gatewayProtocolsLabel, healthTitle, healthTone, viewModeBadge, volumeKindBadgeStyle } from '$lib/health'
+  import { backendBadgeStyle, formatMountedSince, formatUptime, gatewayProtocolsLabel, healthTitle, healthTone, viewModeBadge, volumeKindBadgeStyle, volumeKindLabel } from '$lib/health'
   import type { MountInstance } from '$lib/types'
   import {
     appState,
@@ -203,7 +203,7 @@
                 {/if}
                 {#if volumeKindFor(instance)}
                   <Badge variant="secondary" style={volumeKindBadgeStyle(volumeKindFor(instance))} title="Volume kind, detected from the mount itself" tabindex={0}>
-                    {volumeKindFor(instance) === 'iceberg' ? 'Iceberg' : 'General'}
+                    {volumeKindLabel(volumeKindFor(instance))}
                   </Badge>
                 {/if}
                 {#if isTemporaryFork(instance)}

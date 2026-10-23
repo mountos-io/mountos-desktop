@@ -38,8 +38,8 @@
   import GatewayView from '$lib/components/views/GatewayView.svelte'
   import { focusOnMount } from '$lib/actions'
   import { FSKIT_MOUNT_PREFIX } from '$lib/cli'
-  import { volumeKindBadgeStyle } from '$lib/health'
-  import type { Backend } from '$lib/types'
+  import { isLakeVolumeKind, volumeKindBadgeStyle, volumeKindLabel } from '$lib/health'
+  import type { Backend, VolumeKind } from '$lib/types'
   import { matchesSearch } from '$lib/utils'
   import {
     ACCESS_KEY_ID_LENGTH,
@@ -76,6 +76,7 @@
     { value: '', label: 'Auto-detect on first mount' },
     { value: 'general', label: 'General' },
     { value: 'iceberg', label: 'Iceberg' },
+    { value: 'lance', label: 'Lance' },
   ]
 
   const panelSide = $derived(appState.jobPanelSide.profiles ?? 'left')
@@ -184,7 +185,7 @@
             <Power size={16} aria-hidden="true" />
             Mount
           </Button>
-          {#if selectedProfile.volumeKind !== 'iceberg'}
+          {#if !isLakeVolumeKind(selectedProfile.volumeKind)}
             <!-- Same shared prerequisites Mount/Save already gate on (extra-args
                  validity, access-key/volume-name format), minus mountPathError:
                  these all open their own scratch/view mount, never
@@ -242,14 +243,14 @@
                  is pressed. -->
             <Label id="profile-volume-kind-label">Volume kind</Label>
             <Badge variant="secondary" style={volumeKindBadgeStyle(appState.selectedProfileSnapshotVolumeKind)} title="Detected from the mount itself; locks accessKeyId/discoveryUrl/volume">
-              {appState.selectedProfileSnapshotVolumeKind === 'iceberg' ? 'Iceberg' : 'General'}
+              {volumeKindLabel(appState.selectedProfileSnapshotVolumeKind)}
             </Badge>
           {:else}
             <Label id="profile-volume-kind-label">Volume kind</Label>
             <Select
               options={volumeKindOptions}
               value={selectedProfile.volumeKind ?? ''}
-              onchange={(value) => patchProfile({ volumeKind: (value || undefined) as 'general' | 'iceberg' | undefined })}
+              onchange={(value) => patchProfile({ volumeKind: (value || undefined) as VolumeKind | undefined })}
               ariaLabelledby="profile-volume-kind-label"
             />
           {/if}

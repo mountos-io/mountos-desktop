@@ -108,8 +108,8 @@ struct MountProfile {
     // Detected once, from the mounted volume's own `.mountOS/.volume-type`
     // reserved file, the first time this profile mounts successfully (or at
     // creation time via Save-as-profile off an already-running external
-    // mount). "general" | "iceberg", lowercase. None until detected. Never
-    // reset once set: save_profile rejects any incoming value that
+    // mount). "general" | "iceberg" | "lance", lowercase. None until
+    // detected. Never reset once set: save_profile rejects any incoming value that
     // contradicts what's already on disk (see require_stable_identity), and
     // once set it also locks access_key_id/discovery_url/volume against
     // further edits, since the whole point is a stable answer to "which real
@@ -1827,7 +1827,7 @@ fn validate_fork_name(name: &str) -> Result<String, DesktopError> {
 }
 
 // No --type flag is ever emitted: it defaults to "general" server-side, and
-// iceberg-typed volumes have no profile representation in this GUI yet.
+// this GUI offers no forks for lake volumes (Iceberg, Lance).
 // No volume-identifying flag is needed either (verified: forkConnect() in
 // cmd_fork.go scopes the volume from the access key alone).
 fn build_fork_list_argv(profile: &MountProfile) -> Vec<String> {
@@ -3565,8 +3565,8 @@ fn require_stable_identity(app: &AppHandle, profile: &MountProfile) -> Result<()
 }
 
 // Reads the mounted volume's own `.mountOS/.volume-type` reserved file
-// (plain text "General"/"Iceberg\n") the first time a profile mounts
-// successfully, and persists it to the profile so its identity locks (see
+// (plain text "General"/"Iceberg"/"Lance\n") the first time a profile
+// mounts successfully, and persists it to the profile so its identity locks (see
 // require_stable_identity). Best-effort and silent on any failure, since a
 // volume-kind badge is not worth failing an otherwise-successful mount over,
 // and the next successful mount tries again since volume_kind stays None.
@@ -6282,11 +6282,10 @@ struct LiveMountConfig {
     access_id: String,
     #[serde(rename = "volumeName", default)]
     volume_name: String,
-    // "general" | "iceberg" | "" (legacy/unset, treated as general), same
-    // casing as MountConfig.VolumeType (mfusetypes/types.go). Iceberg
-    // volumes don't support Deleted/Version, mirroring the profile editor's
-    // own gate (ProfilesView.svelte's `{#if selectedProfile.volumeKind !==
-    // 'iceberg'}`).
+    // "general" | "iceberg" | "lance" | "" (legacy/unset, treated as
+    // general), same casing as MountConfig.VolumeType (mfusetypes/types.go).
+    // Lake volumes (iceberg, lance) don't support Deleted/Version, mirroring
+    // the profile editor's own isLakeVolumeKind gate (ProfilesView.svelte).
     #[serde(rename = "volumeType", default)]
     volume_type: String,
 }
@@ -6299,9 +6298,12 @@ fn live_mount_config_to_profile(
     backend: Backend,
     config: LiveMountConfig,
 ) -> Result<MountProfile, DesktopError> {
-    if config.volume_type.eq_ignore_ascii_case("iceberg") {
+    if ["iceberg", "lance"]
+        .iter()
+        .any(|kind| config.volume_type.eq_ignore_ascii_case(kind))
+    {
         return Err(DesktopError::Message(
-            "Iceberg volumes don't support this view".to_string(),
+            "Iceberg and Lance volumes don't support this view".to_string(),
         ));
     }
     Ok(MountProfile {
@@ -7158,7 +7160,8 @@ struct InstanceConfigExtras {
     // above): that path only ever populates for profile-backed mounts, since
     // it needs a MountProfile to persist onto. An external mount (no saved
     // profile) has no such record, so its badge would never show without a
-    // second, profile-independent source. Same "general"/"iceberg" casing.
+    // second, profile-independent source. Same "general"/"iceberg"/"lance"
+    // casing.
     volume_kind: Option<String>,
     // Not in `mountos list --json` at all (confirmed). Server-side this is
     // MountConfig.TemporaryFork (mfusetypes/types.go), a bool, distinct from
@@ -8628,13 +8631,16 @@ mod tests {
     }
 
     #[test]
-    fn synthetic_profile_rejects_iceberg_volumes() {
-        let config = LiveMountConfig {
-            volume_type: "Iceberg".to_string(),
-            ..Default::default()
-        };
-        let result = live_mount_config_to_profile("/Volumes/MountOS/Lake", Backend::Fskit, config);
-        assert!(result.is_err());
+    fn synthetic_profile_rejects_lake_volumes() {
+        for kind in ["Iceberg", "lance"] {
+            let config = LiveMountConfig {
+                volume_type: kind.to_string(),
+                ..Default::default()
+            };
+            let result =
+                live_mount_config_to_profile("/Volumes/MountOS/Lake", Backend::Fskit, config);
+            assert!(result.is_err(), "{kind} must be rejected");
+        }
     }
 
     #[test]
