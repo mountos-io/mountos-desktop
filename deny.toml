@@ -1,4 +1,6 @@
-accepted = [
+# License allow list kept for cargo-deny. cargo-audit reads only .cargo/audit.toml.
+[licenses]
+allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "MIT",

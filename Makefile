@@ -22,7 +22,7 @@ SIGNTOOL ?= $(shell command -v signtool 2>/dev/null || ls -1 "/c/Program Files (
 # rustup or tauri sources the guard itself rather than depending on a target.
 RUST := . scripts/ensure-rust.sh &&
 
-.PHONY: help doctor install dev desktop-dev check test test-rust lint format build desktop-build cli-smoke verify clean \
+.PHONY: help doctor install dev desktop-dev check test test-rust lint vuln format build desktop-build cli-smoke verify clean \
 	bundle sign-macos notarize-macos sign-windows release-macos release-windows \
 	bump-patch bump-minor bump-major set-version licenses
 
@@ -59,6 +59,11 @@ test-rust: ## Run Rust unit and documentation tests
 
 lint: ## Run strict Rust Clippy checks
 	@$(RUST) cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+vuln: ## Fail on known vulnerabilities in Rust (cargo audit) and TypeScript (npm audit)
+	@$(RUST) cargo audit --version >/dev/null 2>&1 || { echo "vuln: cargo-audit not found (install: cargo install cargo-audit)"; exit 1; }
+	@$(RUST) cd src-tauri && cargo audit --deny warnings
+	npm audit
 
 format: ## Format Rust source files
 	@$(RUST) cargo fmt --manifest-path src-tauri/Cargo.toml
