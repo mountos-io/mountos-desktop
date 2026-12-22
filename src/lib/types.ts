@@ -79,6 +79,13 @@ export interface Fork {
   inactive?: boolean
 }
 
+// A source path that a job could not transfer, with the CLI's reason. A job
+// lists only its first ones, counts.failed is the full number.
+export interface JobFailure {
+  path: string
+  reason: string
+}
+
 // One row from `mountos list --kind upload --json`, as returned by the
 // list_uploads Tauri command (src-tauri/src/lib.rs's UploadJob).
 export interface UploadJob {
@@ -94,6 +101,7 @@ export interface UploadJob {
   // running | halted | completed | resumable
   state: string
   counts: Record<string, number>
+  failures?: JobFailure[]
   haltReason?: string
   pid?: number
   // The volume this job was created against. Server-side
@@ -140,6 +148,7 @@ export interface DownloadJob {
   // running | halted | completed | resumable
   state: string
   counts: Record<string, number>
+  failures?: JobFailure[]
   haltReason?: string
   pid?: number
   volumeId?: number

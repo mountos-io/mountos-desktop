@@ -28,6 +28,7 @@
   import { Badge, type BadgeVariant } from '$lib/components/ui/badge'
   import { Table, TableBody, TableRow, TableCell } from '$lib/components/ui/table'
   import Combobox from '$lib/components/shared/Combobox.svelte'
+  import FailedPaths from '$lib/components/shared/FailedPaths.svelte'
   import InfoTip from '$lib/components/shared/InfoTip.svelte'
   import JobPanel from '$lib/components/shared/JobPanel.svelte'
   import CliErrorOutput from '$lib/components/CliErrorOutput.svelte'
@@ -888,6 +889,8 @@ Prevents an accidental full pull of a large remote tree." />
         {#if job.haltReason}
           <CliErrorOutput role="alert" text={job.haltReason} />
         {/if}
+
+        <FailedPaths failures={job.failures} />
 
         {#if job.logPath}
           <div class="grid gap-1 min-w-0">

@@ -375,6 +375,39 @@ struct MountResult {
     target: String,
 }
 
+// A source path that an upload or a download could not transfer, with the
+// CLI's own reason. The CLI lists only the first ones, `counts` has them all.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct JobFailure {
+    path: String,
+    reason: String,
+}
+
+fn parse_job_failures(entry: &Value) -> Vec<JobFailure> {
+    let text = |failure: &Value, key: &str| {
+        failure
+            .get(key)
+            .and_then(Value::as_str)
+            .map(ToString::to_string)
+    };
+    entry
+        .get("failures")
+        .and_then(Value::as_array)
+        .map(|failures| {
+            failures
+                .iter()
+                .filter_map(|failure| {
+                    Some(JobFailure {
+                        path: text(failure, "path")?,
+                        reason: text(failure, "reason").unwrap_or_default(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 // Mirrors mountos-servers' mountListEntry's upload-only fields (`mountos
 // list --kind upload --json`). source_path/dest_path/fork_name/halt_reason
 // are Option since the server field carries `omitempty` and won't appear at
@@ -394,6 +427,7 @@ struct UploadJob {
     // running | halted | completed | resumable
     state: String,
     counts: std::collections::HashMap<String, i64>,
+    failures: Vec<JobFailure>,
     halt_reason: Option<String>,
     pid: Option<u32>,
     // The volume this job was created against (mountos-servers'
@@ -472,6 +506,7 @@ struct DownloadJob {
     // running | halted | completed | resumable
     state: String,
     counts: std::collections::HashMap<String, i64>,
+    failures: Vec<JobFailure>,
     halt_reason: Option<String>,
     pid: Option<u32>,
     volume_id: Option<u32>,
@@ -4580,6 +4615,7 @@ fn parse_uploads_value(value: &Value) -> Vec<UploadJob> {
                     .unwrap_or("resumable")
                     .to_string(),
                 counts,
+                failures: parse_job_failures(&entry),
                 halt_reason: entry
                     .get("haltReason")
                     .and_then(Value::as_str)
@@ -5087,6 +5123,7 @@ fn parse_downloads_value(value: &Value) -> Vec<DownloadJob> {
                     .unwrap_or("resumable")
                     .to_string(),
                 counts,
+                failures: parse_job_failures(&entry),
                 halt_reason: entry
                     .get("haltReason")
                     .and_then(Value::as_str)
@@ -9806,6 +9843,33 @@ mod tests {
         assert_eq!(jobs[0].counts.get("done"), Some(&3));
         assert_eq!(jobs[0].counts.get("pending"), Some(&1));
         assert_eq!(jobs[0].volume_id, Some(42));
+    }
+
+    #[test]
+    fn job_lists_carry_the_failed_paths_with_their_reasons() {
+        let value = serde_json::json!([
+            {"kind": "upload", "jobId": "u1", "failures": [
+                {"path": "foo", "reason": "one name"},
+                {"path": "bar"},
+                {"reason": "no path"}
+            ]},
+            {"kind": "upload", "jobId": "u2"},
+            {"kind": "download", "jobId": "d1", "failures": [{"path": "x", "reason": "gone"}]}
+        ]);
+        let failure = |path: &str, reason: &str| JobFailure {
+            path: path.to_string(),
+            reason: reason.to_string(),
+        };
+        let uploads = parse_uploads_value(&value);
+        assert_eq!(
+            uploads[0].failures,
+            vec![failure("foo", "one name"), failure("bar", "")]
+        );
+        assert!(uploads[1].failures.is_empty());
+        assert_eq!(
+            parse_downloads_value(&value)[0].failures,
+            vec![failure("x", "gone")]
+        );
     }
 
     #[test]
