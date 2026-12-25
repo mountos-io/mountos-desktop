@@ -52,11 +52,10 @@
     requestUnmountAll,
     requestUploadFromInstance,
     requestVersionView,
-    requestStopGatewayOnly,
+    requestStopGateway,
     runOpen,
     runOpenLostFound,
     saveAsProfile,
-    stopGatewayLaunch,
     toggleInstanceConfig,
   } from '$lib/app-state.svelte'
 
@@ -86,7 +85,7 @@
   // nothing for an instance with no other applicable item (not openable, no
   // deleted/version view, no gateway).
   function hasMoreActions(instance: MountInstance): boolean {
-    return canOpen(instance) || canOpenViewsFor(instance) || canUploadFrom(instance) || Boolean(gatewayInfoForInstance(instance)?.pid)
+    return canOpen(instance) || canOpenViewsFor(instance) || canUploadFrom(instance) || Boolean(gatewayInfoForInstance(instance))
   }
 
   // `unmount --all` only ever acts on real kernel mounts. A standalone
@@ -291,7 +290,7 @@
                     title="Stop gateway"
                     aria-label="Stop gateway"
                     disabled={appState.busy || instance.pid == null}
-                    onclick={() => requestStopGatewayOnly(instance)}
+                    onclick={() => requestStopGateway(instance)}
                   >
                     <OctagonX size={16} aria-hidden="true" />
                   </Button>
@@ -404,12 +403,12 @@
                           <History size={16} aria-hidden="true" /> Open file-version view
                         </DropdownMenu.Item>
                       {/if}
-                      {#if gatewayInfoForInstance(instance)?.pid}
+                      {#if gatewayInfoForInstance(instance)}
                         <DropdownMenu.Separator class="my-1 h-px bg-border" />
                         <DropdownMenu.Item
                           class="flex cursor-pointer items-center gap-2 px-4 py-2 text-sm text-destructive outline-none dropdown-item-destructive"
                           disabled={appState.busy}
-                          onSelect={() => stopGatewayLaunch(gatewayInfoForInstance(instance)?.id ?? '')}
+                          onSelect={() => requestStopGateway(instance)}
                         >
                           <OctagonX size={16} aria-hidden="true" /> Stop gateway
                         </DropdownMenu.Item>

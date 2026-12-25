@@ -6564,7 +6564,8 @@ async fn open_version_view_for_instance(
 // as written by Go's `json:"..."` tags, hence no #[serde(rename_all)] here,
 // since Rust's own field names already are snake_case). Deliberately reading
 // this file from the GUI, overriding the original "not public GUI contract"
-// caution: the only alternative is no live PID/endpoint readback at all, and
+// caution: the only alternative is no live PID/endpoint readback at all and no
+// way to tell a gateway-only process from a mount before a stop, and
 // the descriptor already excludes the secret by design (comment in
 // gateway_descriptor.go), so the read is not a credential-exposure risk.
 #[derive(Debug, Deserialize)]
@@ -6575,6 +6576,9 @@ struct GatewayDescriptorFile {
     // in the payload doesn't need cross-checking here. Kept only for the
     // `pid` assertion in tests and to document the schema shape.
     pid: i64,
+    // False for a gateway that runs inside a mount process.
+    #[serde(default)]
+    gateway_only: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -6818,8 +6822,9 @@ async fn open_gateway(
 // Scoped, single-purpose stop for a gateway launched via open_gateway.
 // There is no `unmount` equivalent for it (no control socket, no mount
 // entry), and this is deliberately narrower than the general, opt-in
-// force-stop pattern reserved for any wedged mount. Two independent
-// checks gate this, not one: `pid` must be in known_gateway_pids() (a pid
+// force-stop pattern reserved for any wedged mount. Three independent
+// checks gate this: the descriptor must say "gateway only"
+// (require_gateway_only_process), `pid` must be in known_gateway_pids() (a pid
 // THIS process itself parsed from its own spawned child's stdout in
 // open_gateway_blocking, never trusted from whatever a frontend caller
 // supplies, since Tauri's own capability system gates only plugin commands, not
@@ -6868,6 +6873,7 @@ fn stop_gateway_blocking(pid: u32) -> Result<(), DesktopError> {
             "no running mountos process at PID {pid}, it may have already exited"
         )));
     }
+    require_gateway_only_process(pid, &gateway_only_claims(pid))?;
     let result = send_graceful_stop(pid);
     known_gateway_pids()
         .lock()
@@ -6876,28 +6882,120 @@ fn stop_gateway_blocking(pid: u32) -> Result<(), DesktopError> {
     result
 }
 
-// SIGTERM (Unix) is the same signal mfuse's own signal.Notify handler reacts
-// to on Ctrl+C, so this drives the identical graceful-shutdown sequence
-// (detach mount, flush, drain) rather than an abrupt kill. Windows has no
-// equivalent graceful request for a console process without its own IPC
-// listener, so `taskkill /F` is what stop_gateway has always used here; kept
-// as-is rather than silently changing existing launched-by-this-app behavior
-// as a side effect of adding the gateway-only case below.
+// What each descriptor of this pid says about "gateway only". The client writes
+// one copy to the temp folder and one below the home folder, and a process with
+// another TMPDIR has only the second one in a place this app can find.
+fn gateway_only_claims(pid: u32) -> Vec<bool> {
+    let mut claims: Vec<bool> = find_gateway_descriptor(pid)
+        .map(|descriptor| descriptor.gateway_only)
+        .into_iter()
+        .collect();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    let Some(dir) = home.map(|home| PathBuf::from(home).join(".mountOS").join("gateway")) else {
+        return claims;
+    };
+    let suffix = format!("-{pid}.json");
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("mfuse-gw-") || !name.ends_with(&suffix) {
+            continue;
+        }
+        let descriptor = fs::read(entry.path())
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<GatewayDescriptorFile>(&bytes).ok());
+        if let Some(descriptor) = descriptor.filter(|d| d.pid == i64::from(pid)) {
+            claims.push(descriptor.gateway_only);
+        }
+    }
+    claims
+}
+
+// A gateway inside a mount is the mount process: a signal to it removes the
+// mount with no busy check. Only a process whose descriptors all say "gateway
+// only" gets one, and no descriptor means no signal. A `gateway` row of
+// `mountos list` is not proof, because a mount that does not answer shows there.
+fn require_gateway_only_process(pid: u32, claims: &[bool]) -> Result<(), DesktopError> {
+    if claims.is_empty() {
+        return Err(DesktopError::Message(format!(
+            "cannot confirm that PID {pid} runs only a gateway, so it was not stopped"
+        )));
+    }
+    if claims.contains(&false) {
+        return Err(DesktopError::Message(format!(
+            "PID {pid} was not started as a gateway-only process, so it was not stopped. If it has a mount, unmount the volume"
+        )));
+    }
+    Ok(())
+}
+
+// SIGTERM starts the ordinary shutdown of the client. Send this to a
+// gateway-only process only.
+#[cfg(not(windows))]
 fn send_graceful_stop(pid: u32) -> Result<(), DesktopError> {
-    #[cfg(windows)]
-    let status = Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/F"])
-        .status()?;
-    #[cfg(not(windows))]
     let status = Command::new("kill")
         .args(["-TERM", &pid.to_string()])
         .status()?;
     if status.success() {
         Ok(())
     } else {
-        Err(DesktopError::Message(format!(
-            "failed to stop gateway process {pid} (exit {status})"
-        )))
+        Err(stop_failed(pid))
+    }
+}
+
+// `taskkill` with no `/F` asks the process to close. A background process with
+// no window refuses that, and the forced kill then follows, which cuts off the
+// requests in flight. Send this to a gateway-only process only.
+#[cfg(windows)]
+fn send_graceful_stop(pid: u32) -> Result<(), DesktopError> {
+    stop_then_force(
+        pid,
+        Duration::from_secs(5),
+        |force| {
+            Ok(Command::new("taskkill")
+                .args(taskkill_args(pid, force))
+                .status()?
+                .success())
+        },
+        || Ok(!pid_is_mountos_process(pid)?),
+    )
+}
+
+fn stop_failed(pid: u32) -> DesktopError {
+    DesktopError::Message(format!("failed to stop gateway process {pid}"))
+}
+
+#[cfg(any(windows, test))]
+fn taskkill_args(pid: u32, force: bool) -> Vec<String> {
+    let mut args = vec!["/PID".to_string(), pid.to_string()];
+    if force {
+        args.push("/F".to_string());
+    }
+    args
+}
+
+// Asks the process to stop, waits up to `grace` for its exit if it took the
+// request, and forces only a process that is still there.
+#[cfg(any(windows, test))]
+fn stop_then_force(
+    pid: u32,
+    grace: Duration,
+    mut kill: impl FnMut(bool) -> Result<bool, DesktopError>,
+    mut exited: impl FnMut() -> Result<bool, DesktopError>,
+) -> Result<(), DesktopError> {
+    if kill(false)? {
+        let started = Instant::now();
+        while started.elapsed() < grace {
+            if exited()? {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    if exited()? || kill(true)? {
+        Ok(())
+    } else {
+        Err(stop_failed(pid))
     }
 }
 
@@ -6915,7 +7013,8 @@ async fn stop_gateway_only(pid: u32) -> Result<(), DesktopError> {
 // the same "the renderer's claim about what to act on must be corroborated
 // by the CLI's own live listing" pattern list_contains_target/open_target
 // already use for mount targets: the pid must currently appear as a live
-// "gateway" kind entry before this sends it anything.
+// "gateway" kind entry, and its descriptor must say "gateway only", before
+// this sends it anything.
 fn stop_gateway_only_blocking(pid: u32) -> Result<(), DesktopError> {
     // mountos-servers' `mountos list --json` defaults to mount-only entries;
     // gateway rows only appear with an explicit --kind.
@@ -6946,6 +7045,7 @@ fn stop_gateway_only_blocking(pid: u32) -> Result<(), DesktopError> {
             "no running mountos process at PID {pid}, it may have already exited"
         )));
     }
+    require_gateway_only_process(pid, &gateway_only_claims(pid))?;
     send_graceful_stop(pid)
 }
 
@@ -8944,6 +9044,50 @@ mod tests {
         let result = stop_gateway_blocking(unknown_pid);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("refusing to stop"));
+    }
+
+    #[test]
+    fn stops_only_a_process_that_runs_only_a_gateway() {
+        assert!(require_gateway_only_process(1, &[true, true]).is_ok());
+        for claims in [&[][..], &[false], &[true, false]] {
+            let message = require_gateway_only_process(1, claims)
+                .unwrap_err()
+                .to_string();
+            // The page drops the launch record on these two texts.
+            assert!(!message.contains("was not discovered by this app"));
+            assert!(!message.contains("no running mountos process"));
+        }
+    }
+
+    #[test]
+    fn stop_reads_the_gateway_only_flag_of_a_descriptor() {
+        let parse = |json: &str| serde_json::from_str::<GatewayDescriptorFile>(json).unwrap();
+        assert!(parse(r#"{"pid":1,"gateway_only":true}"#).gateway_only);
+        assert!(!parse(r#"{"pid":1,"gateway_only":false}"#).gateway_only);
+        assert!(!parse(r#"{"pid":1}"#).gateway_only);
+    }
+
+    #[test]
+    fn stop_forces_only_after_a_request_that_did_not_end_the_process() {
+        let run = |accepted: bool, exits: bool| {
+            let mut forced = Vec::new();
+            stop_then_force(
+                7,
+                Duration::from_millis(1),
+                |force| {
+                    forced.push(force);
+                    Ok(accepted || force)
+                },
+                || Ok(exits),
+            )
+            .unwrap();
+            forced
+        };
+        assert_eq!(run(true, true), [false]);
+        assert_eq!(run(true, false), [false, true]);
+        assert_eq!(run(false, false), [false, true]);
+        assert_eq!(taskkill_args(7, false), ["/PID", "7"]);
+        assert_eq!(taskkill_args(7, true), ["/PID", "7", "/F"]);
     }
 
     fn upload_params() -> UploadStartParams {

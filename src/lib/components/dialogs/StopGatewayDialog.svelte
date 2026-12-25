@@ -8,6 +8,7 @@
 <Dialog.Root bind:open={() => appState.stopGatewayPromptFor !== null, (open) => { if (!open) cancelStopGatewayPrompt() }}>
   <Dialog.Content class="sm:max-w-md" aria-describedby={undefined}>
     {#if appState.stopGatewayPromptFor}
+      {@const ownProcess = appState.stopGatewayPromptFor.kind === 'gateway'}
       <form onsubmit={(event) => { event.preventDefault(); void confirmStopGatewayPrompt() }}>
         <Dialog.Header>
           <Dialog.Title class="flex items-center gap-2">
@@ -16,12 +17,17 @@
           </Dialog.Title>
         </Dialog.Header>
         <p class="py-4 wrap-anywhere">
-          Stop "{appState.stopGatewayPromptFor.name || 'this gateway'}"? Anything currently reading or writing through
-          {appState.stopGatewayPromptFor.gatewayEndpoints?.length === 1 ? 'its endpoint' : 'its endpoints'} will get a connection error.
+          {#if ownProcess}
+            Stop "{appState.stopGatewayPromptFor.name || 'this gateway'}"? Anything currently reading or writing through
+            {appState.stopGatewayPromptFor.gatewayEndpoints?.length === 1 ? 'its endpoint' : 'its endpoints'} will get a connection error.
+          {:else}
+            The gateway of "{appState.stopGatewayPromptFor.name || 'this mount'}" runs inside the mount and stops with it.
+            Unmount the volume to stop the gateway.
+          {/if}
         </p>
         <Dialog.Footer>
           <Button type="button" variant="outline" onclick={cancelStopGatewayPrompt}>Cancel</Button>
-          <Button type="submit" variant="destructive-solid" class="cyberpunk-skewed-sm" disabled={appState.busy}>Stop gateway</Button>
+          <Button type="submit" variant="destructive-solid" class="cyberpunk-skewed-sm" disabled={appState.busy}>{ownProcess ? 'Stop gateway' : 'Unmount'}</Button>
         </Dialog.Footer>
       </form>
     {/if}

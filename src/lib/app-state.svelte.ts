@@ -4176,7 +4176,8 @@ function confirmsGatewayAlreadyGone(error: unknown): boolean {
 
 export async function stopGatewayLaunch(id: string) {
   const launch = state.gatewayLaunches.find((candidate) => candidate.id === id)
-  if (!launch?.pid) return
+  // A gateway inside a mount is the mount process, so it has no stop of its own.
+  if (!launch?.pid || launch.mountPath) return
   state.busy = true
   try {
     await stopGateway(launch.pid)
@@ -4500,7 +4501,7 @@ export async function openBundle() {
   }
 }
 
-export function requestStopGatewayOnly(instance: MountInstance) {
+export function requestStopGateway(instance: MountInstance) {
   state.stopGatewayPromptFor = instance
 }
 
@@ -4512,6 +4513,12 @@ export async function confirmStopGatewayPrompt() {
   const instance = state.stopGatewayPromptFor
   if (!instance) return
   state.stopGatewayPromptFor = null
+  // The gateway of a mount stops with the mount. The unmount action has the
+  // busy check.
+  if (instance.kind !== 'gateway') {
+    requestUnmount(instance)
+    return
+  }
   await runStopGatewayOnly(instance)
 }
 
