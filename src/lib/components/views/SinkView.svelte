@@ -495,12 +495,12 @@ Default: mountOS sets this from the source's target segment duration, with a 30s
             </div>
             <div class="grid gap-1.5 max-w-[16rem]">
               <span class="inline-flex items-center gap-1">
-                <Label for="sink-wal-max">WAL disk reservation (optional)</Label>
-                <InfoTip text="The local disk space the write-ahead log can reserve for outage tolerance (`--wal-max`), e.g. `512M` or `2G`.
+                <Label for="sink-buffer-max">Local buffer limit (optional)</Label>
+                <InfoTip text="The limit of the local data that waits for upload, so that recording goes on through a short outage (`--buffer-max`), e.g. `512M` or `2G`.
 
-Default: mountOS reserves the smaller of 2 GiB and 25% of free disk." />
+Default: the smaller of 2 GiB and 25% of free disk." />
               </span>
-              <Input id="sink-wal-max" bind:value={appState.sinkWalMax} placeholder="2G" />
+              <Input id="sink-buffer-max" bind:value={appState.sinkBufferMax} placeholder="2G" />
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div class="grid gap-1.5">

@@ -515,7 +515,7 @@ describe('cli helpers', () => {
 
   const downloadParams = (): DownloadStartParams => ({
     ifExists: 'skip',
-    depth: 1,
+    depth: 0,
     dryRun: false,
     restart: false,
     includeGlobs: [],
@@ -569,7 +569,7 @@ describe('cli helpers', () => {
   it('builds download start argv with every flag set', () => {
     const params: DownloadStartParams = {
       ifExists: 'overwrite',
-      depth: 0,
+      depth: 1,
       asOf: ' 1d ',
       dryRun: true,
       restart: true,
@@ -583,7 +583,7 @@ describe('cli helpers', () => {
     expect(argv).toEqual(
       expect.arrayContaining([
         '--if-exists', 'overwrite',
-        '--depth', '0',
+        '--depth', '1',
         '--as-of=1d',
         '--dry-run',
         '--restart',
@@ -704,9 +704,9 @@ describe('cli helpers', () => {
   })
 
   it('builds sink start argv with every advanced flag set, and none of upload/download\'s flag surface', () => {
-    const params: SinkStartParams = { variant: ' 1080p ', maxLatency: ' 45s ', walMax: ' 512M ' }
+    const params: SinkStartParams = { variant: ' 1080p ', maxLatency: ' 45s ', bufferMax: ' 512M ' }
     const argv = buildSinkStartArgv(profile, 'https://example.com/live.m3u8', '/feed.mp4', params)
-    expect(argv).toEqual(expect.arrayContaining(['--variant', '1080p', '--max-latency', '45s', '--wal-max', '512M']))
+    expect(argv).toEqual(expect.arrayContaining(['--variant', '1080p', '--max-latency', '45s', '--buffer-max', '512M']))
     expect(argv).not.toContain('--once')
     expect(argv).not.toContain('--overwrite')
     expect(argv).not.toContain('--dry-run')
@@ -721,7 +721,7 @@ describe('cli helpers', () => {
     const argv = buildSinkStartArgv(profile, 'https://example.com/live.m3u8', '/feed.mp4', sinkParams())
     expect(argv).not.toContain('--variant')
     expect(argv).not.toContain('--max-latency')
-    expect(argv).not.toContain('--wal-max')
+    expect(argv).not.toContain('--buffer-max')
   })
 
   it('emits the chosen sink option values', () => {

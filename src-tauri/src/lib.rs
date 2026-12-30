@@ -700,7 +700,7 @@ struct SinkStatus {
 }
 
 // Frontend-supplied flags for the `mountos sink <M3U8_URL> <SINK_PATH>` run
-// form. Confirmed against cmd_sink.go: --variant/--max-latency/--wal-max
+// form. Confirmed against cmd_sink.go: --variant/--max-latency/--buffer-max
 // and the four option selects exist beyond the shared --fork/credentials
 // every satellite builder already handles. No once/overwrite/dryRun/
 // bwlimit/include/exclude the way UploadStartParams has, sink has none of
@@ -710,7 +710,7 @@ struct SinkStatus {
 struct SinkStartParams {
     variant: Option<String>,
     max_latency: Option<String>,
-    wal_max: Option<String>,
+    buffer_max: Option<String>,
     renditions: Option<String>,
     track_halt: Option<String>,
     rollover_clock: Option<String>,
@@ -2207,7 +2207,7 @@ fn build_download_start_argv(
     if params.if_exists != "skip" {
         argv.extend(["--if-exists".to_string(), params.if_exists.clone()]);
     }
-    if params.depth != 1 {
+    if params.depth != 0 {
         argv.extend(["--depth".to_string(), params.depth.to_string()]);
     }
     if params.dry_run {
@@ -2350,7 +2350,7 @@ fn build_download_prune_argv(keep: u32) -> Vec<String> {
 
 // `mountos sink <M3U8_URL> <SINK_PATH>`'s flag surface, confirmed against
 // cmd_sink.go: --fork (not --fork-name, matches upload's convention), plus
-// --variant/--max-latency/--wal-max and every option flag listed in
+// --variant/--max-latency/--buffer-max and every option flag listed in
 // SINK_OPTION_FLAGS. No --config here: the desktop only ever drives the
 // single-stream form, never the multi-stream YAML file. No once/overwrite/
 // dryRun/bwlimit/include/exclude/follow-symlinks/create-source-directory
@@ -2388,13 +2388,13 @@ fn build_sink_start_argv(
     {
         argv.extend(["--max-latency".to_string(), max_latency.to_string()]);
     }
-    if let Some(wal_max) = params
-        .wal_max
+    if let Some(buffer_max) = params
+        .buffer_max
         .as_deref()
         .map(str::trim)
         .filter(|v| !v.is_empty())
     {
-        argv.extend(["--wal-max".to_string(), wal_max.to_string()]);
+        argv.extend(["--buffer-max".to_string(), buffer_max.to_string()]);
     }
     let options = [
         &params.renditions,
@@ -2417,7 +2417,7 @@ fn build_sink_start_argv(
 
 // `sink resume <job-id>` registers no flags of its own (confirmed against
 // createSinkResumeCommand, cmd_sink.go: no --variant/--max-latency/
-// --wal-max on the resume subcommand, job.json already fixes those
+// --buffer-max on the resume subcommand, job.json already fixes those
 // server-side), only the root-inherited --discovery-url/-a/-s needed to
 // reconnect.
 fn build_sink_resume_argv(profile: &MountProfile, job_id: &str) -> Vec<String> {
@@ -9277,7 +9277,7 @@ mod tests {
         SinkStartParams {
             variant: None,
             max_latency: None,
-            wal_max: None,
+            buffer_max: None,
             renditions: None,
             track_halt: None,
             rollover_clock: None,
@@ -9330,7 +9330,7 @@ mod tests {
         let mut params = sink_params();
         params.variant = Some(" 1080p ".to_string());
         params.max_latency = Some(" 45s ".to_string());
-        params.wal_max = Some(" 512M ".to_string());
+        params.buffer_max = Some(" 512M ".to_string());
         let argv = build_sink_start_argv(
             &profile(),
             "https://example.com/live.m3u8",
@@ -9339,7 +9339,7 @@ mod tests {
         );
         assert!(argv.windows(2).any(|a| a == ["--variant", "1080p"]));
         assert!(argv.windows(2).any(|a| a == ["--max-latency", "45s"]));
-        assert!(argv.windows(2).any(|a| a == ["--wal-max", "512M"]));
+        assert!(argv.windows(2).any(|a| a == ["--buffer-max", "512M"]));
         // sink never had once/overwrite/dry-run/bwlimit/include/exclude/
         // follow-symlinks/create-source-directory to begin with. Confirms
         // none of upload's flag surface leaked in by copy-paste habit.
@@ -9363,7 +9363,7 @@ mod tests {
         );
         assert!(!argv.contains(&"--variant".to_string()));
         assert!(!argv.contains(&"--max-latency".to_string()));
-        assert!(!argv.contains(&"--wal-max".to_string()));
+        assert!(!argv.contains(&"--buffer-max".to_string()));
     }
 
     #[test]
@@ -10118,7 +10118,7 @@ mod tests {
     fn download_params() -> DownloadStartParams {
         DownloadStartParams {
             if_exists: "skip".to_string(),
-            depth: 1,
+            depth: 0,
             as_of: None,
             dry_run: false,
             restart: false,
@@ -10202,7 +10202,7 @@ mod tests {
     fn build_download_start_argv_emits_every_flag_when_set() {
         let mut params = download_params();
         params.if_exists = "overwrite".to_string();
-        params.depth = 0;
+        params.depth = 1;
         params.as_of = Some(" 1d ".to_string());
         params.dry_run = true;
         params.restart = true;
@@ -10221,7 +10221,7 @@ mod tests {
             None,
         );
         assert!(argv.windows(2).any(|a| a == ["--if-exists", "overwrite"]));
-        assert!(argv.windows(2).any(|a| a == ["--depth", "0"]));
+        assert!(argv.windows(2).any(|a| a == ["--depth", "1"]));
         assert!(argv.contains(&"--as-of=1d".to_string()));
         assert!(argv.contains(&"--dry-run".to_string()));
         assert!(argv.contains(&"--restart".to_string()));

@@ -514,10 +514,8 @@ No option halts with an error." />
               <Label for="download-depth">Depth</Label>
               <InfoTip text="Sets how many directory levels to descend below the source (`--depth`, like `find -maxdepth`).
 
-**1** (default) downloads only the source root's direct children. It lists deeper subdirectories but does not enter them.
-**0** removes the limit and descends fully.
-
-Prevents an accidental full pull of a large remote tree." />
+**0** (default) downloads the whole tree.
+**1** downloads only the source root's direct children. It lists deeper subdirectories but does not enter them." />
             </span>
             <Input id="download-depth" type="number" min="0" bind:value={appState.downloadDepth} />
           </div>

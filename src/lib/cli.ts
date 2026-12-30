@@ -700,7 +700,7 @@ export function buildDownloadStartArgv(
   // Value flags with a server-side default are only emitted when they
   // diverge from it, same convention as buildVersionArgv's versionFormat.
   if (params.ifExists !== 'skip') argv.push('--if-exists', params.ifExists)
-  if (params.depth !== 1) argv.push('--depth', String(params.depth))
+  if (params.depth !== 0) argv.push('--depth', String(params.depth))
   if (params.dryRun) argv.push('--dry-run')
   if (params.restart) argv.push('--restart')
   if (params.bwlimitMbps && params.bwlimitMbps > 0) argv.push('--bwlimit', String(params.bwlimitMbps))
@@ -792,7 +792,7 @@ export type SinkStampTime = 'ingest' | 'none'
 export interface SinkStartParams {
   variant?: string
   maxLatency?: string
-  walMax?: string
+  bufferMax?: string
   renditions?: SinkRenditions
   trackHalt?: SinkTrackHalt
   rolloverClock?: SinkRolloverClock
@@ -821,7 +821,7 @@ const SINK_OPTION_FLAGS = [
 
 // `mountos sink <M3U8_URL> <SINK_PATH>`'s flag surface, confirmed against
 // cmd_sink.go: --fork (not --fork-name, matches upload's convention), plus
-// --variant/--max-latency/--wal-max and all four option flags in
+// --variant/--max-latency/--buffer-max and all four option flags in
 // SINK_OPTION_FLAGS. No --config here: the
 // desktop only drives the single-stream form, never the multi-stream YAML
 // file. No --once/--overwrite/--dry-run/--bwlimit/--include/--exclude/
@@ -839,7 +839,7 @@ export function buildSinkStartArgv(profile: MountProfile, source: string, dest: 
   if (profile.fork) argv.push('--fork', profile.fork)
   if (params.variant?.trim()) argv.push('--variant', params.variant.trim())
   if (params.maxLatency?.trim()) argv.push('--max-latency', params.maxLatency.trim())
-  if (params.walMax?.trim()) argv.push('--wal-max', params.walMax.trim())
+  if (params.bufferMax?.trim()) argv.push('--buffer-max', params.bufferMax.trim())
   for (const [key, flag] of SINK_OPTION_FLAGS) argv.push(flag, params[key] || SINK_OPTION_DEFAULTS[key])
   pushSatelliteCredentials(argv, profile)
   argv.push('--', source, dest)
@@ -848,7 +848,7 @@ export function buildSinkStartArgv(profile: MountProfile, source: string, dest: 
 
 // `sink resume <job-id>` registers no flags of its own (confirmed against
 // createSinkResumeCommand, cmd_sink.go: no --variant/--max-latency/
-// --wal-max on the resume subcommand, job.json already fixes those
+// --buffer-max on the resume subcommand, job.json already fixes those
 // server-side), only the root-inherited --discovery-url/-a/-s needed to
 // reconnect. Mirrors buildUploadResumeArgv's credential-flag pattern minus
 // once/rescanInterval, which sink never had to begin with.

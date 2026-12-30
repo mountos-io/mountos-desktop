@@ -590,7 +590,7 @@ const state = $state({
   downloadSourceError: '',
   downloadDestError: '',
   downloadIfExists: 'skip' as 'skip' | 'overwrite' | 'bounce',
-  downloadDepth: '1',
+  downloadDepth: '0',
   // Profile-mode only, see downloadAsOf's own derivation (mirrors
   // forkCreateAsOfLocal's datetime-local pattern exactly).
   downloadAsOfLocal: '',
@@ -716,7 +716,7 @@ const state = $state({
   sinkAdvancedOpen: false,
   sinkVariant: '',
   sinkMaxLatency: '',
-  sinkWalMax: '',
+  sinkBufferMax: '',
   sinkRenditions: SINK_OPTION_DEFAULTS.renditions as SinkRenditions,
   sinkTrackHalt: SINK_OPTION_DEFAULTS.trackHalt as SinkTrackHalt,
   sinkRolloverClock: SINK_OPTION_DEFAULTS.rolloverClock as SinkRolloverClock,
@@ -1332,7 +1332,7 @@ export function sinkStartParams(): SinkStartParams {
   return {
     variant: state.sinkVariant.trim() || undefined,
     maxLatency: state.sinkMaxLatency.trim() || undefined,
-    walMax: state.sinkWalMax.trim() || undefined,
+    bufferMax: state.sinkBufferMax.trim() || undefined,
     renditions: state.sinkRenditions,
     trackHalt: state.sinkTrackHalt,
     rolloverClock: state.sinkRolloverClock,
@@ -2848,7 +2848,7 @@ export function resetDownloadForm() {
   state.downloadSourceError = ''
   state.downloadDestError = ''
   state.downloadIfExists = 'skip'
-  state.downloadDepth = '1'
+  state.downloadDepth = '0'
   state.downloadAsOfLocal = ''
   state.downloadAdvancedOpen = false
   state.downloadDryRun = false
@@ -2953,7 +2953,7 @@ export function downloadStartParams(): DownloadStartParams {
   const depth = Number.parseInt(state.downloadDepth, 10)
   return {
     ifExists: state.downloadIfExists,
-    depth: Number.isFinite(depth) && depth >= 0 ? depth : 1,
+    depth: Number.isFinite(depth) && depth >= 0 ? depth : 0,
     asOf: state.downloadSourceKind === 'profile' ? downloadAsOf.trim() || undefined : undefined,
     dryRun: state.downloadDryRun,
     restart: state.downloadRestart,
@@ -3443,7 +3443,7 @@ export function resetSinkForm() {
   state.sinkAdvancedOpen = false
   state.sinkVariant = ''
   state.sinkMaxLatency = ''
-  state.sinkWalMax = ''
+  state.sinkBufferMax = ''
   state.sinkRenditions = SINK_OPTION_DEFAULTS.renditions
   state.sinkTrackHalt = SINK_OPTION_DEFAULTS.trackHalt
   state.sinkRolloverClock = SINK_OPTION_DEFAULTS.rolloverClock
